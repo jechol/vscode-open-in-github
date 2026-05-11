@@ -10,9 +10,15 @@ var Position = VsCode.Position;
 var path = require('path');
 var fs = require('fs');
 var open = require('open');
-var gitRev = require('git-rev-2');
+var { execFile } = require('child_process');
 var findParentDir = require('find-parent-dir');
 var ini = require('ini');
+
+function gitRevParse(repoDir, args, cb) {
+    execFile('git', ['rev-parse'].concat(args), { cwd: repoDir }, (err, stdout) => {
+        cb(err, err ? null : stdout.trim());
+    });
+}
 
 const gitProvider = require('./gitProvider');
 const requireSelectionForLines = workspace.getConfiguration('openInGitHub').get('requireSelectionForLines');
@@ -27,13 +33,22 @@ function getGitProviderLink(cb, fileFsPath, lines, pr) {
         .then(readConfigFile)
         .then(config => {
 
-            gitRev.long(repoDir, function (branchErr, sha) {
+            gitRevParse(repoDir, ['HEAD'], function (shaErr, sha) {
+                if (shaErr) {
+                    Window.showWarningMessage(`Failed to read git HEAD: ${shaErr.message}`);
+                    return;
+                }
+
                 var rawUri,
                     configuredBranch,
                     provider = null,
                     remoteName;
 
-                gitRev.branch(repoDir, function (branchErr, branch) {
+                gitRevParse(repoDir, ['--abbrev-ref', 'HEAD'], function (branchErr, branch) {
+                    if (branchErr) {
+                        Window.showWarningMessage(`Failed to read git branch: ${branchErr.message}`);
+                        return;
+                    }
                     // Check to see if the branch has a configured remote
                     configuredBranch = config[`remote "${branch}"`];
 
